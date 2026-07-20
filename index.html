@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MECHIFY — MODEL WHAT YOU MACHINE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #0A0A0A;
+  --fg: #EAEAEA;
+  --red: #FF2A2A;
+  --green: #4AF626;
+  --border: #262626;
+  --dim: #555;
+  --font-display: 'Archivo Black', sans-serif;
+  --font-body: 'Space Grotesk', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+}
+
+html { scroll-behavior: auto; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── GLOBAL TEXTURES ─── */
+.scanlines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.08) 2px,
+    rgba(0, 0, 0, 0.08) 4px
+  );
+}
+
+.noise-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9997;
+  opacity: 0.035;
+  mix-blend-mode: screen;
+}
+
+/* ─── HUD FRAME ─── */
+.hud-frame {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+.hud-corner {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+}
+.hud-corner::before,
+.hud-corner::after {
+  content: '';
+  position: absolute;
+  background: var(--border);
+}
+.hud-corner::before { width: 100%; height: 1px; }
+.hud-corner::after { width: 1px; height: 100%; }
+
+.hud-corner--tl { top: 16px; left: 16px; }
+.hud-corner--tl::before { top: 0; left: 0; }
+.hud-corner--tl::after { top: 0; left: 0; }
+
+.hud-corner--tr { top: 16px; right: 16px; }
+.hud-corner--tr::before { top: 0; right: 0; }
+.hud-corner--tr::after { top: 0; right: 0; }
+
+.hud-corner--bl { bottom: 16px; left: 16px; }
+.hud-corner--bl::before { bottom: 0; left: 0; }
+.hud-corner--bl::after { bottom: 0; left: 0; }
+
+.hud-corner--br { bottom: 16px; right: 16px; }
+.hud-corner--br::before { bottom: 0; right: 0; }
+.hud-corner--br::after { bottom: 0; right: 0; }
+
+.hud-tag {
+  position: fixed;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+  z-index: 9999;
+  pointer-events: none;
+}
+.hud-tag--bl { bottom: 20px; left: 70px; }
+.hud-tag--br { bottom: 20px; right: 70px; }
+.hud-tag--tl { top: 20px; left: 70px; }
+
+/* ─── TYPOGRAPHY ─── */
+.display-text {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  line-height: 0.88;
+  letter-spacing: -0.04em;
+}
+
+.mono-label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+/* ─── HERO ─── */
+.hero {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(2rem, 5vw, 6rem);
+  overflow: hidden;
+}
+
+.hero-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 60px 60px;
+  opacity: 0.15;
+}
+
+.hero-crosshair {
+  position: absolute;
+  width: 200px;
+  height: 200px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.08;
+}
+.hero-crosshair::before,
+.hero-crosshair::after {
+  content: '';
+  position: absolute;
+  background: var(--fg);
+}
+.hero-crosshair::before {
+  width: 1px;
+  height: 100%;
+  left: 50%;
+}
+.hero-crosshair::after {
+  width: 100%;
+  height: 1px;
+  top: 50%;
+}
+
+.hero-content { position: relative; z-index: 2; }
+
+.hero-line {
+  overflow: hidden;
+}
+
+.hero-title {
+  font-size: clamp(3.5rem, 9vw, 11rem);
+  display: block;
+}
+
+.hero-tagline {
+  font-family: var(--font-body);
+  font-size: clamp(1rem, 1.8vw, 1.5rem);
+  font-weight: 400;
+  color: var(--dim);
+  margin-top: clamp(1rem, 2vw, 2.5rem);
+  max-width: 500px;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+}
+
+.hero-actions {
+  display: flex;
+  gap: 1px;
+  margin-top: clamp(2rem, 4vw, 4rem);
+  background: var(--border);
+}
+
+.btn-primary {
+  background: var(--red);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 1.125rem 2.5rem;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn-primary:hover { background: #ff4444; }
+
+.btn-secondary {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 1.125rem 2.5rem;
+  border: none;
+  border-left: 1px solid var(--border);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.btn-secondary:hover { color: var(--red); }
+
+.hero-readout {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.875rem clamp(2rem, 5vw, 6rem);
+  border-top: 1px solid var(--border);
+  background: rgba(10, 10, 10, 0.9);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  z-index: 5;
+}
+
+.hero-readout .coord { color: var(--fg); }
+.hero-readout .status-live { color: var(--green); }
+
+/* ─── SPEC STRIP ─── */
+.spec-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border-top: 2px solid var(--red);
+}
+
+.spec-cell {
+  background: var(--bg);
+  padding: clamp(1.5rem, 3vw, 3rem) clamp(1rem, 2.5vw, 2.5rem);
+}
+
+.spec-cell-label {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+  margin-bottom: 0.625rem;
+}
+
+.spec-cell-value {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3.5vw, 3.5rem);
+  text-transform: uppercase;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.spec-cell-unit {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--dim);
+  margin-top: 0.375rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ─── SIGNATURE SECTION (ASSEMBLY) ─── */
+.signature {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+
+.signature-pin {
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--border);
+}
+
+.assembly-stage {
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.assembly-stage .grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.12;
+}
+
+.assembly-canvas {
+  position: relative;
+  width: 380px;
+  height: 380px;
+}
+
+.assembly-part {
+  position: absolute;
+  transition: none;
+}
+
+/* Gear (housing) */
+.part-housing {
+  width: 280px;
+  height: 280px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) translateY(-300px);
+  border: 2px solid var(--fg);
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.part-housing::before {
+  content: '';
+  width: 200px;
+  height: 200px;
+  border: 1px solid var(--border);
+}
+
+.part-housing .tooth {
+  position: absolute;
+  width: 14px;
+  height: 6px;
+  background: var(--fg);
+}
+.part-housing .tooth:nth-child(1) { top: -6px; left: 50%; transform: translateX(-50%); }
+.part-housing .tooth:nth-child(2) { bottom: -6px; left: 50%; transform: translateX(-50%); }
+.part-housing .tooth:nth-child(3) { top: 50%; left: -6px; transform: translateY(-50%) rotate(90deg); }
+.part-housing .tooth:nth-child(4) { top: 50%; right: -6px; transform: translateY(-50%) rotate(90deg); }
+.part-housing .tooth:nth-child(5) { top: 12px; right: 12px; transform: rotate(45deg); }
+.part-housing .tooth:nth-child(6) { bottom: 12px; left: 12px; transform: rotate(45deg); }
+
+/* Shaft */
+.part-shaft {
+  width: 20px;
+  height: 200px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) translateY(350px) scaleY(0.3);
+  background: var(--fg);
+  opacity: 0.9;
+}
+
+.part-shaft::before,
+.part-shaft::after {
+  content: '';
+  position: absolute;
+  left: -8px;
+  width: 36px;
+  height: 3px;
+  background: var(--red);
+}
+.part-shaft::before { top: 20px; }
+.part-shaft::after { bottom: 20px; }
+
+/* Bearing top */
+.part-bearing-top {
+  width: 120px;
+  height: 40px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, calc(-50% - 40px)) translateX(-300px);
+  border: 1.5px solid var(--fg);
+}
+
+.part-bearing-top .inner {
+  position: absolute;
+  inset: 6px;
+  border: 1px dashed var(--dim);
+}
+
+/* Bearing bottom */
+.part-bearing-bottom {
+  width: 120px;
+  height: 40px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, calc(-50% + 40px)) translateX(300px);
+  border: 1.5px solid var(--fg);
+}
+
+.part-bearing-bottom .inner {
+  position: absolute;
+  inset: 6px;
+  border: 1px dashed var(--dim);
+}
+
+/* Seal ring */
+.part-seal {
+  width: 240px;
+  height: 240px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(45deg) scale(0);
+  border: 3px dashed var(--red);
+  opacity: 0.6;
+}
+
+/* Center bolt */
+.part-bolt {
+  width: 16px;
+  height: 16px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  background: var(--red);
+}
+
+.part-bolt::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  right: -6px;
+  height: 2px;
+  background: var(--bg);
+  transform: translateY(-50%);
+}
+
+.assembly-callouts {
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(2rem, 5vw, 5rem);
+  gap: clamp(2rem, 4vw, 4rem);
+}
+
+.callout {
+  border-left: 2px solid var(--border);
+  padding-left: clamp(1rem, 2vw, 1.5rem);
+  opacity: 0.15;
+}
+
+.callout.active { opacity: 1; }
+
+.callout-id {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--red);
+  margin-bottom: 0.5rem;
+}
+
+.callout-title {
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 2vw, 1.5rem);
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  margin-bottom: 0.5rem;
+}
+
+.callout-desc {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--dim);
+  letter-spacing: 0.02em;
+}
+
+/* ─── CAPABILITIES ─── */
+.capabilities {
+  padding: clamp(3rem, 6vw, 6rem) clamp(2rem, 5vw, 6rem);
+  border-top: 1px solid var(--border);
+}
+
+.capabilities-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: clamp(2rem, 4vw, 4rem);
+}
+
+.capabilities-title {
+  font-size: clamp(2rem, 4vw, 4rem);
+}
+
+.cap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+  background: var(--border);
+}
+
+.cap-card {
+  background: var(--bg);
+  padding: clamp(2rem, 3.5vw, 3.5rem);
+  display: flex;
+  flex-direction: column;
+  min-height: 280px;
+}
+
+.cap-card-id {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+  margin-bottom: auto;
+  padding-bottom: 2rem;
+}
+
+.cap-card-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 2.5vw, 2rem);
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  margin-bottom: 1rem;
+}
+
+.cap-card-desc {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.7;
+  color: var(--dim);
+  letter-spacing: 0.02em;
+  max-width: 360px;
+}
+
+/* ─── CTA + FOOTER ─── */
+.cta-section {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1px;
+  background: var(--border);
+  border-top: 2px solid var(--red);
+}
+
+.cta-main {
+  background: var(--bg);
+  padding: clamp(4rem, 8vw, 10rem) clamp(2rem, 5vw, 6rem);
+}
+
+.cta-title {
+  font-size: clamp(2.5rem, 6vw, 7rem);
+  max-width: 800px;
+  margin-bottom: clamp(1.5rem, 3vw, 3rem);
+}
+
+.cta-button-wrap {
+  display: inline-block;
+}
+
+.cta-button {
+  background: var(--red);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 1.25rem 3rem;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  transition: background 0.15s;
+}
+
+.cta-button:hover { background: #ff4444; }
+
+.cta-button .arrow {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.cta-aside {
+  background: var(--bg);
+  padding: clamp(4rem, 8vw, 10rem) clamp(2rem, 3vw, 3rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  border-left: 1px solid var(--border);
+}
+
+.cta-ver {
+  font-family: var(--font-display);
+  font-size: clamp(3rem, 5vw, 5rem);
+  text-transform: uppercase;
+  writing-mode: vertical-lr;
+  text-orientation: mixed;
+  letter-spacing: -0.03em;
+  opacity: 0.12;
+}
+
+.footer {
+  border-top: 1px solid var(--border);
+  padding: 1.25rem clamp(2rem, 5vw, 6rem);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+
+.footer .status-live { color: var(--green); }
+
+/* ─── MOBILE ─── */
+@media (max-width: 900px) {
+  .spec-strip { grid-template-columns: repeat(2, 1fr); }
+  .signature-pin { grid-template-columns: 1fr; }
+  .assembly-stage { min-height: 50vh; }
+  .assembly-canvas { width: 260px; height: 260px; }
+  .assembly-callouts { padding: 3rem 2rem; gap: 1.5rem; }
+  .cap-grid { grid-template-columns: 1fr; }
+  .cta-section { grid-template-columns: 1fr; }
+  .cta-aside { display: none; }
+  .hud-corner, .hud-tag { display: none; }
+  .hero-readout { display: none; }
+}
+
+@media (max-width: 600px) {
+  .spec-strip { grid-template-columns: 1fr; }
+  .hero-actions { flex-direction: column; }
+  .btn-secondary { border-left: none; border-top: 1px solid var(--border); }
+}
+
+/* ─── REDUCED MOTION ─── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<!-- TEXTURES -->
+<div class="scanlines"></div>
+<svg class="noise-overlay" width="100%" height="100%">
+  <filter id="noise">
+    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="4" stitchTiles="stitch"/>
+    <feColorMatrix type="saturate" values="0"/>
+  </filter>
+  <rect width="100%" height="100%" filter="url(#noise)"/>
+</svg>
+
+<!-- HUD FRAME -->
+<div class="hud-frame">
+  <div class="hud-corner hud-corner--tl"></div>
+  <div class="hud-corner hud-corner--tr"></div>
+  <div class="hud-corner hud-corner--bl"></div>
+  <div class="hud-corner hud-corner--br"></div>
+</div>
+<div class="hud-tag hud-tag--bl">SYS:OPERATIONAL &nbsp; // &nbsp; REV 4.2.1</div>
+<div class="hud-tag hud-tag--br">MECHIFY CAD &copy; 2026</div>
+<div class="hud-tag hud-tag--tl">BUILD 2026.07.20</div>
+
+<!-- ━━━ HERO ━━━ -->
+<section class="hero">
+  <div class="hero-grid"></div>
+  <div class="hero-crosshair"></div>
+  <div class="hero-content">
+    <div class="hero-line">
+      <span class="display-text hero-title">MODEL WHAT</span>
+    </div>
+    <div class="hero-line">
+      <span class="display-text hero-title">YOU MACHINE</span>
+    </div>
+    <p class="hero-tagline">Parametric CAD built for people who make chips, not pitch decks. Every constraint maps to a real operation. Every part knows how it's held.</p>
+    <div class="hero-actions">
+      <button class="btn-primary">DOWNLOAD FREE &nbsp;>>></button>
+      <button class="btn-secondary">VIEW SPECS</button>
+    </div>
+  </div>
+  <div class="hero-readout">
+    <span><span class="coord" id="coordX">X: 0.0000</span> &nbsp; <span class="coord" id="coordY">Y: 0.0000</span> &nbsp; <span class="coord" id="coordZ">Z: 0.0000</span></span>
+    <span>TOL: &plusmn;0.001mm</span>
+    <span><span class="status-live">●</span> LIVE SESSION</span>
+    <span id="readoutFrame">FRM: 000000</span>
+  </div>
+</section>
+
+<!-- ━━━ SPEC STRIP ━━━ -->
+<section class="spec-strip">
+  <div class="spec-cell">
+    <div class="spec-cell-label">[ TOLERANCE ]</div>
+    <div class="spec-cell-value">&plusmn;0.001</div>
+    <div class="spec-cell-unit">MILLIMETERS</div>
+  </div>
+  <div class="spec-cell">
+    <div class="spec-cell-label">[ PARTS LIBRARY ]</div>
+    <div class="spec-cell-value">14,200+</div>
+    <div class="spec-cell-unit">STD COMPONENTS</div>
+  </div>
+  <div class="spec-cell">
+    <div class="spec-cell-label">[ COMPUTE CORES ]</div>
+    <div class="spec-cell-value">128</div>
+    <div class="spec-cell-unit">PARALLEL SOLVER</div>
+  </div>
+  <div class="spec-cell">
+    <div class="spec-cell-label">[ RECOMPUTE ]</div>
+    <div class="spec-cell-value">&lt;16ms</div>
+    <div class="spec-cell-unit">FULL ASSEMBLY</div>
+  </div>
+</section>
+
+<!-- ━━━ SIGNATURE SECTION — ASSEMBLY ━━━ -->
+<section class="signature">
+  <div class="signature-pin" id="signaturePin">
+    <div class="assembly-stage">
+      <div class="grid-bg"></div>
+      <div class="assembly-canvas">
+        <div class="assembly-part part-housing" id="partHousing">
+          <span class="tooth"></span><span class="tooth"></span><span class="tooth"></span>
+          <span class="tooth"></span><span class="tooth"></span><span class="tooth"></span>
+        </div>
+        <div class="assembly-part part-shaft" id="partShaft"></div>
+        <div class="assembly-part part-bearing-top" id="partBearingTop">
+          <div class="inner"></div>
+        </div>
+        <div class="assembly-part part-bearing-bottom" id="partBearingBottom">
+          <div class="inner"></div>
+        </div>
+        <div class="assembly-part part-seal" id="partSeal"></div>
+        <div class="assembly-part part-bolt" id="partBolt"></div>
+      </div>
+    </div>
+    <div class="assembly-callouts">
+      <div class="callout" id="callout1">
+        <div class="callout-id">[ MOD-A / HOUSING ]</div>
+        <div class="callout-title">GEAR HOUSING</div>
+        <div class="callout-desc">6061-T6 aluminum billet. 4-axis rough, 5-axis finish. All datums referenced from primary bore.</div>
+      </div>
+      <div class="callout" id="callout2">
+        <div class="callout-id">[ MOD-B / SHAFT ]</div>
+        <div class="callout-title">DRIVE SHAFT</div>
+        <div class="callout-desc">4140 chromoly. Case-hardened to 58 HRC. Ground to &plusmn;0.002 TIR after heat treat.</div>
+      </div>
+      <div class="callout" id="callout3">
+        <div class="callout-id">[ MOD-C / BEARINGS ]</div>
+        <div class="callout-title">FLANGED BEARINGS</div>
+        <div class="callout-desc">Double-row angular contact. Preloaded at assembly. Press fit tolerance H7/p6.</div>
+      </div>
+      <div class="callout" id="callout4">
+        <div class="callout-id">[ MOD-D / SEAL ]</div>
+        <div class="callout-title">RADIAL SEAL</div>
+        <div class="callout-desc">Viton O-ring, 70A durometer. Groove depth per AS568. Compression set &lt;15% at 150&deg;C.</div>
+      </div>
+      <div class="callout" id="callout5">
+        <div class="callout-id">[ MOD-E / FASTENER ]</div>
+        <div class="callout-title">CENTER BOLT</div>
+        <div class="callout-desc">M12x1.75 class 12.9. Torque to 110 N&middot;m. Anti-seize on threads. Stake after final torque.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ━━━ CAPABILITIES ━━━ -->
+<section class="capabilities">
+  <div class="capabilities-header">
+    <h2 class="display-text capabilities-title">CAPABILITIES</h2>
+    <span class="mono-label">4 ACTIVE MODULES</span>
+  </div>
+  <div class="cap-grid">
+    <div class="cap-card">
+      <div class="cap-card-id">[ MOD-A ]</div>
+      <div class="cap-card-title">PARAMETRIC MODELING</div>
+      <div class="cap-card-desc">Full-history feature tree. Every dimension is driven by equations. Change one number, the whole model rebuilds. No broken references.</div>
+    </div>
+    <div class="cap-card">
+      <div class="cap-card-id">[ MOD-B ]</div>
+      <div class="cap-card-title">ASSEMBLY CONSTRAINTS</div>
+      <div class="cap-card-desc">Mate, align, lock, gear ratio, cam-follower. Real mechanical relationships, not geometric approximations. Interference detection runs live.</div>
+    </div>
+    <div class="cap-card">
+      <div class="cap-card-id">[ MOD-C ]</div>
+      <div class="cap-card-title">MOTION &amp; LOAD SIM</div>
+      <div class="cap-card-desc">FEA on CPU and GPU. Static, thermal, fatigue, and rigid-body dynamics. Results in the same viewport, no export to a separate app.</div>
+    </div>
+    <div class="cap-card">
+      <div class="cap-card-id">[ MOD-D ]</div>
+      <div class="cap-card-title">CLOUD RENDER</div>
+      <div class="cap-card-desc">Ray-traced stills and turntables on remote GPU clusters. 4K output in under 60 seconds. Material library: steel, aluminum, plastic, ceramic.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ━━━ CTA + FOOTER ━━━ -->
+<section class="cta-section">
+  <div class="cta-main">
+    <h2 class="display-text cta-title">STOP RENDERING. START MACHINING.</h2>
+    <div class="cta-button-wrap">
+      <button class="cta-button">DOWNLOAD MECHIFY <span class="arrow">>>></span></button>
+    </div>
+  </div>
+  <div class="cta-aside">
+    <span class="cta-ver">V4.2</span>
+  </div>
+</section>
+
+<footer class="footer">
+  <span>MECHIFY CAD &copy; 2026</span>
+  <span><span class="status-live">●</span> SYSTEM NOMINAL</span>
+  <span>ALL UNITS MM // ALL TOLS &plusmn;0.001</span>
+</footer>
+
+<!-- SCRIPTS -->
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
+<script>
+(function() {
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReduced) return;
+
+  // ─── LENIS ───
+  const lenis = new Lenis({ duration: 1.2, easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), smoothWheel: true });
+  lenis.on('scroll', ScrollTrigger.update);
+  gsap.ticker.add((time) => lenis.raf(time * 1000));
+  gsap.ticker.lagSmoothing(0);
+
+  // Refresh after Lenis initializes so measurements are accurate
+  setTimeout(() => ScrollTrigger.refresh(), 100);
+
+  // ─── HERO LOAD-IN ───
+  gsap.from('.hero-line', {
+    yPercent: 110,
+    duration: 1,
+    stagger: 0.12,
+    ease: 'power4.out',
+    delay: 0.3
+  });
+  gsap.from('.hero-tagline', {
+    opacity: 0,
+    y: 20,
+    duration: 0.8,
+    delay: 0.8,
+    ease: 'power3.out'
+  });
+  gsap.from('.hero-actions', {
+    opacity: 0,
+    y: 20,
+    duration: 0.8,
+    delay: 1,
+    ease: 'power3.out'
+  });
+
+  // ─── SPEC STRIP REVEAL ───
+  gsap.from('.spec-cell', {
+    scrollTrigger: { trigger: '.spec-strip', start: 'top 85%' },
+    opacity: 0,
+    y: 30,
+    stagger: 0.1,
+    duration: 0.6,
+    ease: 'power3.out'
+  });
+
+  // ─── SIGNATURE PINNED ASSEMBLY ───
+  const pin = document.getElementById('signaturePin');
+  const tl = gsap.timeline();
+
+  // Housing drops in
+  tl.to('#partHousing', { y: '-50%', duration: 1, ease: 'power2.out' }, 0);
+  tl.to('#callout1', { opacity: 1, duration: 0.5, ease: 'none' }, 0.05);
+
+  // Shaft rises
+  tl.to('#partShaft', { y: '-50%', scaleY: 1, duration: 1, ease: 'power2.out' }, 0.15);
+  tl.to('#callout2', { opacity: 1, duration: 0.5, ease: 'none' }, 0.2);
+
+  // Bearings slide in
+  tl.to('#partBearingTop', { x: '-50%', duration: 0.8, ease: 'power2.out' }, 0.3);
+  tl.to('#partBearingBottom', { x: '-50%', duration: 0.8, ease: 'power2.out' }, 0.32);
+  tl.to('#callout3', { opacity: 1, duration: 0.5, ease: 'none' }, 0.4);
+
+  // Seal scales in
+  tl.to('#partSeal', { scale: 1, rotation: 0, duration: 1, ease: 'power2.out' }, 0.5);
+  tl.to('#callout4', { opacity: 1, duration: 0.5, ease: 'none' }, 0.55);
+
+  // Bolt locks
+  tl.to('#partBolt', { scale: 1, duration: 0.6, ease: 'back.out(3)' }, 0.65);
+  tl.to('#callout5', { opacity: 1, duration: 0.5, ease: 'none' }, 0.7);
+
+  ScrollTrigger.create({
+    trigger: '.signature',
+    start: 'top top',
+    end: '+=300%',
+    pin: pin,
+    animation: tl,
+    scrub: 0.5,
+    anticipatePin: 1
+  });
+
+  // ─── CAPABILITIES CARDS ───
+  gsap.from('.cap-card', {
+    scrollTrigger: { trigger: '.cap-grid', start: 'top 80%' },
+    opacity: 0,
+    y: 40,
+    stagger: 0.12,
+    duration: 0.7,
+    ease: 'power3.out'
+  });
+
+  // ─── CTA SECTION ───
+  gsap.from('.cta-title', {
+    scrollTrigger: { trigger: '.cta-section', start: 'top 80%' },
+    opacity: 0,
+    y: 30,
+    duration: 0.8,
+    ease: 'power3.out'
+  });
+  gsap.from('.cta-button', {
+    scrollTrigger: { trigger: '.cta-section', start: 'top 75%' },
+    opacity: 0,
+    y: 20,
+    duration: 0.6,
+    delay: 0.2,
+    ease: 'power3.out'
+  });
+
+  // ─── LIVE COORDINATE READOUT ───
+  const coordX = document.getElementById('coordX');
+  const coordY = document.getElementById('coordY');
+  const coordZ = document.getElementById('coordZ');
+  const frameEl = document.getElementById('readoutFrame');
+  let frame = 0;
+
+  setInterval(() => {
+    frame++;
+    coordX.textContent = 'X: ' + (Math.random() * 200 - 100).toFixed(4);
+    coordY.textContent = 'Y: ' + (Math.random() * 200 - 100).toFixed(4);
+    coordZ.textContent = 'Z: ' + (Math.random() * 50 - 25).toFixed(4);
+    frameEl.textContent = 'FRM: ' + String(frame).padStart(6, '0');
+  }, 80);
+
+})();
+</script>
+</body>
+</html>
